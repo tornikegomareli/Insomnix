@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var sleepAssertion: IOPMAssertionID = 0
     private let statusLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let awakeItem = NSMenuItem(title: "Keep Mac Awake", action: #selector(toggleAwake), keyEquivalent: "")
+    private let displayItem = NSMenuItem(title: "Keep Display On", action: #selector(toggleDisplay), keyEquivalent: "")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Settings.registerDefaults()
@@ -25,6 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         awakeItem.target = self
         menu.addItem(awakeItem)
+        displayItem.target = self
+        menu.addItem(displayItem)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Lock Screen", action: #selector(lockScreen), keyEquivalent: "").target = self
         menu.addItem(.separator())
@@ -55,10 +58,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NightShiftScene.awakeSince = nil
             return
         }
-        // Blocks idle display sleep, which also blocks idle system sleep,
-        // the screen saver, and the idle lock that follows them.
+        // A display block also blocks idle system sleep, the screen saver, and
+        // the idle lock that follows them. A system block lets the display sleep.
+        let block = Settings.keepsDisplayOn ? kIOPMAssertPreventUserIdleDisplaySleep : kIOPMAssertPreventUserIdleSystemSleep
         IOPMAssertionCreateWithName(
-            kIOPMAssertPreventUserIdleDisplaySleep as CFString,
+            block as CFString,
             IOPMAssertionLevel(kIOPMAssertionLevelOn),
             "Insomnix keeps the Mac awake" as CFString,
             &sleepAssertion)
@@ -68,10 +72,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         statusLine.title = Settings.keepsAwake ? "Your Mac stays awake" : "Your Mac can sleep"
         awakeItem.state = Settings.keepsAwake ? .on : .off
+        displayItem.state = Settings.keepsAwake && Settings.keepsDisplayOn ? .on : .off
+        displayItem.isEnabled = Settings.keepsAwake
     }
 
     @objc private func toggleAwake() {
         Settings.keepsAwake.toggle()
+        applySleepSettings()
+    }
+
+    @objc private func toggleDisplay() {
+        Settings.keepsDisplayOn.toggle()
         applySleepSettings()
     }
 

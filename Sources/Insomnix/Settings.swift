@@ -7,7 +7,13 @@ enum Settings {
         set { UserDefaults.standard.set(newValue, forKey: "keepsAwake") }
     }
 
+    /// Off lets the display sleep while the Mac itself stays awake.
+    static var keepsDisplayOn: Bool {
+        get { UserDefaults.standard.bool(forKey: "keepsDisplayOn") }
+        set { UserDefaults.standard.set(newValue, forKey: "keepsDisplayOn") }
+    }
+
     static func registerDefaults() {
-        UserDefaults.standard.register(defaults: ["keepsAwake": true])
+        UserDefaults.standard.register(defaults: ["keepsAwake": true, "keepsDisplayOn": true])
     }
 }
