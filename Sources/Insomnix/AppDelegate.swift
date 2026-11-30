@@ -1,20 +1,15 @@
 import AppKit
 import IOKit.pwr_mgt
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let lock = LockController()
     private var statusItem: NSStatusItem?
     private var sleepAssertion: IOPMAssertionID = 0
+    private let statusLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let awakeItem = NSMenuItem(title: "Keep Mac Awake", action: #selector(toggleAwake), keyEquivalent: "")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        _ = NightShiftScene.awakeSince  // The lock screen shows the time since launch.
-        // Blocks idle display sleep, which also blocks idle system sleep,
-        // the screen saver, and the idle lock that follows them.
-        IOPMAssertionCreateWithName(
-            kIOPMAssertPreventUserIdleDisplaySleep as CFString,
-            IOPMAssertionLevel(kIOPMAssertionLevelOn),
-            "Insomnix keeps the Mac awake" as CFString,
-            &sleepAssertion)
+        Settings.registerDefaults()
 
         // The lock can disable system shortcuts (Spotlight, Mission Control)
         // only if the app is trusted for Accessibility.
@@ -23,11 +18,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = NSImage(systemSymbolName: "lock.shield", accessibilityDescription: "Insomnix")
         let menu = NSMenu()
+        menu.delegate = self
+        menu.autoenablesItems = false
+        statusLine.isEnabled = false
+        menu.addItem(statusLine)
+        menu.addItem(.separator())
+        awakeItem.target = self
+        menu.addItem(awakeItem)
+        menu.addItem(.separator())
         menu.addItem(withTitle: "Lock Screen", action: #selector(lockScreen), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Insomnix", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
         statusItem = item
+        applySleepSettings()
 
         // Test aid: `Insomnix --unlock-after 10` locks at launch and unlocks by itself.
         let arguments = CommandLine.arguments
@@ -39,6 +43,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 lock.unlock()
             }
         }
+    }
+
+    /// Holds or releases the sleep block to match the settings.
+    private func applySleepSettings() {
+        if sleepAssertion != 0 {
+            IOPMAssertionRelease(sleepAssertion)
+            sleepAssertion = 0
+        }
+        guard Settings.keepsAwake else {
+            NightShiftScene.awakeSince = nil
+            return
+        }
+        // Blocks idle display sleep, which also blocks idle system sleep,
+        // the screen saver, and the idle lock that follows them.
+        IOPMAssertionCreateWithName(
+            kIOPMAssertPreventUserIdleDisplaySleep as CFString,
+            IOPMAssertionLevel(kIOPMAssertionLevelOn),
+            "Insomnix keeps the Mac awake" as CFString,
+            &sleepAssertion)
+        if NightShiftScene.awakeSince == nil { NightShiftScene.awakeSince = Date() }
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        statusLine.title = Settings.keepsAwake ? "Your Mac stays awake" : "Your Mac can sleep"
+        awakeItem.state = Settings.keepsAwake ? .on : .off
+    }
+
+    @objc private func toggleAwake() {
+        Settings.keepsAwake.toggle()
+        applySleepSettings()
     }
 
     @objc private func lockScreen() {

@@ -11,7 +11,8 @@ final class NightShiftScene: SKScene {
     /// Offline rendering turns this off: no process sampling, no wall clock.
     var isLive = true
 
-    static let awakeSince = Date()
+    /// When the sleep block went on. Nil while the Mac may sleep.
+    static var awakeSince: Date?
 
     let world = SKNode()
     let hud = SKNode()
@@ -536,7 +537,11 @@ final class NightShiftScene: SKScene {
             }
         }
 
-        let awake = Int(Date().timeIntervalSince(Self.awakeSince))
+        var awakeLine = "sleep allowed"
+        if let since = Self.awakeSince {
+            let awake = Int(Date().timeIntervalSince(since))
+            awakeLine = String(format: "awake %02d:%02d:%02d", awake / 3600, awake / 60 % 60, awake % 60)
+        }
         let roster = AgentID.allCases.map { "\($0.art.name) x\(counts[$0, default: 0])" }.joined(separator: "  ")
         var headline = "\(level.biome.title) / \(level.situation.title)"
         if level.situation == .civilWar {
@@ -545,7 +550,7 @@ final class NightShiftScene: SKScene {
         let texts = [
             headline,
             "bugs fixed \(String(format: "%06d", bugsFixed))",
-            String(format: "awake %02d:%02d:%02d", awake / 3600, awake / 60 % 60, awake % 60),
+            awakeLine,
             roster,
             "load \(Int(load))%",
         ]
