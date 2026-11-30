@@ -10,7 +10,11 @@ BUNDLE_ID=${BUNDLE_ID:-com.tgomareli.insomnix}
 MACOS_MIN_VERSION=${MACOS_MIN_VERSION:-26.0}
 MENU_BAR_APP=${MENU_BAR_APP:-1}
 SIGNING_MODE=${SIGNING_MODE:-}
-APP_IDENTITY=${APP_IDENTITY:-2876A398ED6E247EBBD468A0CFEA7330DC242F8D}
+APP_IDENTITY=${APP_IDENTITY:-Developer ID Application: Techzy LLC (539293JFA3)}
+# A Mac without the certificate still gets a build that runs, signed ad hoc.
+if ! security find-identity -v -p codesigning 2>/dev/null | grep -q "$APP_IDENTITY"; then
+  SIGNING_MODE=adhoc
+fi
 
 if [[ -f "$ROOT/version.env" ]]; then
   source "$ROOT/version.env"
