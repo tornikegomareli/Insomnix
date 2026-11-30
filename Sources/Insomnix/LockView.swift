@@ -115,7 +115,11 @@ struct LockView: View {
                 .padding(.top, 14)
                 .modifier(Materialize(isShown: isShown))
         }
-        .onAppear { isPasswordFocused = true }
+        // The field can take focus only while its window is key, and the window
+        // becomes key after the view appears.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+            isPasswordFocused = true
+        }
     }
 
     private var avatar: some View {
