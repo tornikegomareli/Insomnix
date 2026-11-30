@@ -20,7 +20,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
 
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "lock.shield", accessibilityDescription: "Insomnix")
         let menu = NSMenu()
         menu.delegate = self
         menu.autoenablesItems = false
@@ -58,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Holds or releases the sleep block to match the settings.
     private func applySleepSettings() {
+        statusItem?.button?.image = MenuBarIcon.image(isAwake: Settings.keepsAwake)
         if sleepAssertion != 0 {
             IOPMAssertionRelease(sleepAssertion)
             sleepAssertion = 0
