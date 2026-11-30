@@ -1,5 +1,6 @@
 import Collaboration
 import LocalAuthenticationEmbeddedUI
+import SpriteKit
 import SwiftUI
 
 @Observable
@@ -18,7 +19,9 @@ struct LockView: View {
     @Bindable var model: LockModel
     let showsControls: Bool
     @State private var hasAppeared = false
+    @State private var agents = AgentScene()
     @FocusState private var isPasswordFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isShown: Bool { hasAppeared && !model.isUnlocking }
 
@@ -26,6 +29,12 @@ struct LockView: View {
         GeometryReader { proxy in
             ZStack {
                 backdrop
+                if !reduceMotion {
+                    SpriteView(scene: agents, preferredFramesPerSecond: 30, options: [.allowsTransparency])
+                        .allowsHitTesting(false)
+                        .focusable(false)
+                        .opacity(isShown ? 1 : 0)
+                }
                 if showsControls {
                     VStack(spacing: 0) {
                         clock(size: (proxy.size.height * 0.125).rounded())
