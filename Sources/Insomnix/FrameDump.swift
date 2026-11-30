@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 ///
 ///   Insomnix --dump-frames DIR SEED...      one contact sheet per seed
 ///   Insomnix --record DIR SEED SECONDS      PNG frames of one level
+///   Insomnix --export-sprites DIR           one PNG per hero
 enum FrameDump {
     private static let width = 1280
     private static let height = 720
@@ -42,6 +43,13 @@ enum FrameDump {
         print("seed \(seed): wrote \(count) frames")
     }
 
+    /// Writes each hero as a PNG, one art pixel per pixel.
+    static func exportSprites(to directory: String) {
+        for id in AgentID.allCases {
+            write(id.art.frame(0).cgImage(), to: "\(directory)/\(id.art.name).png")
+        }
+    }
+
     /// Steps one level sixty times a second. `visit` gets each step and a closure that draws its frame.
     private static func render(seed: UInt64, seconds: Int, visit: (_ step: Int, _ frame: () -> CGImage) -> Void) -> NightShiftScene {
         let device = MTLCreateSystemDefaultDevice()!
@@ -56,6 +64,8 @@ enum FrameDump {
         pass.colorAttachments[0].clearColor = MTLClearColor(red: 0.075, green: 0.075, blue: 0.085, alpha: 1)
         pass.colorAttachments[0].storeAction = .store
 
+        // The HUD of a render shows a Mac that has been awake for a while.
+        NightShiftScene.awakeSince = Date(timeIntervalSinceNow: -8_040)
         let scene = NightShiftScene(size: CGSize(width: width, height: height))
         scene.isLive = false
         scene.seed = seed
