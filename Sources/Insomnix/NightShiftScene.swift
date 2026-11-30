@@ -88,11 +88,12 @@ final class NightShiftScene: SKScene {
         CGPoint(x: size.width / 2, y: size.height * 0.115)
     }
 
-    func randomPoint() -> CGPoint {
-        let margin = px * 10
+    /// A range can never be empty here, even if the scene shrinks: an empty range would crash the lock.
+    func randomPoint(margin: CGFloat? = nil) -> CGPoint {
+        let margin = margin ?? px * 10
         return CGPoint(
-            x: .random(in: margin...(size.width - margin)),
-            y: .random(in: margin...(size.height - margin)))
+            x: .random(in: margin...max(margin, size.width - margin)),
+            y: .random(in: margin...max(margin, size.height - margin)))
     }
 
     func clamped(_ point: CGPoint) -> CGPoint {
@@ -115,7 +116,7 @@ final class NightShiftScene: SKScene {
 
     override func update(_ currentTime: TimeInterval) {
         // The scene gets its real size after the view lays out.
-        guard size.width > 100 else { return }
+        guard size.width > 100, size.height > 100 else { return }
         if !hasStarted {
             hasStarted = true
             start()
@@ -279,12 +280,12 @@ final class NightShiftScene: SKScene {
     }
 
     private func edgePoint() -> CGPoint {
-        let inset = px * 8
+        let inside = randomPoint(margin: px * 8)
         switch Int.random(in: 0..<4) {
-        case 0: return CGPoint(x: inset, y: .random(in: inset...(size.height - inset)))
-        case 1: return CGPoint(x: size.width - inset, y: .random(in: inset...(size.height - inset)))
-        case 2: return CGPoint(x: .random(in: inset...(size.width - inset)), y: inset)
-        default: return CGPoint(x: .random(in: inset...(size.width - inset)), y: size.height - inset)
+        case 0: return CGPoint(x: px * 8, y: inside.y)
+        case 1: return CGPoint(x: size.width - px * 8, y: inside.y)
+        case 2: return CGPoint(x: inside.x, y: px * 8)
+        default: return CGPoint(x: inside.x, y: size.height - px * 8)
         }
     }
 
