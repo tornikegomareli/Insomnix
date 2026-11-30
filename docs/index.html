@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Insomnix: your Mac stays awake while your agents work</title>
+<meta name="description" content="A menu bar app for macOS. It keeps the Mac awake, locks the screen behind a blur, and turns the lock screen into a pixel game played by the agents that run on your Mac.">
+<meta property="og:title" content="Insomnix">
+<meta property="og:description" content="Your agents work all night. Your Mac stays awake and locked.">
+<meta property="og:image" content="https://tornikegomareli.github.io/Insomnix/screenshot.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.png">
+<link rel="preload" as="image" href="poster.jpg">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0b0c12;
+    --panel: #12141d;
+    --ink: #f4f5f7;
+    --soft: #b9bdca;
+    --mute: #8a8fa1;
+    --line: rgba(255, 255, 255, 0.1);
+    --gold: #ffd23f;
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    --round: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 17px/1.55 var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, p { margin: 0; }
+  a { color: inherit; }
+  :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+
+  /* The hero is the lock screen: the clock on top, the game behind, and the
+     download button where the password field sits. */
+  .lock {
+    position: relative;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    min-height: min(100svh, 1100px);
+    overflow: hidden;
+    text-align: center;
+    isolation: isolate;
+  }
+
+  .lock video,
+  .lock .scrim {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    width: 100%;
+    height: 100%;
+  }
+
+  .lock video { object-fit: cover; background: #13131a url(poster.jpg) center / cover; }
+
+  .lock .scrim {
+    background: linear-gradient(
+      to bottom,
+      rgba(11, 12, 18, 0.5),
+      rgba(11, 12, 18, 0.1) 30%,
+      rgba(11, 12, 18, 0.2) 55%,
+      rgba(11, 12, 18, 0.94));
+  }
+
+  .clock { padding-top: min(8.5svh, 90px); user-select: none; }
+
+  .clock .date {
+    font: 600 clamp(1rem, 1.5vw, 1.4rem) var(--round);
+    color: rgba(255, 255, 255, 0.9);
+  }
+
+  .clock .time {
+    font: 600 clamp(5.5rem, 13vw, 11.5rem) / 0.98 var(--round);
+    letter-spacing: -0.02em;
+    color: #fff;
+    text-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
+  }
+
+  .pitch { grid-row: 3; padding: 0 24px min(7svh, 76px); }
+  .pitch img { display: block; width: 84px; height: 84px; margin: 0 auto 4px; }
+  .pitch h1 { font: 700 2.1rem/1.1 var(--round); letter-spacing: -0.01em; }
+
+  .pitch .tagline {
+    margin: 10px auto 26px;
+    font-size: 1.25rem;
+    line-height: 1.35;
+    color: rgba(255, 255, 255, 0.88);
+    text-wrap: balance;
+  }
+
+  .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+
+  .button {
+    display: inline-flex;
+    align-items: center;
+    height: 48px;
+    padding: 0 24px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    backdrop-filter: blur(20px) saturate(160%);
+    color: #fff;
+    font: 600 1rem var(--sans);
+    text-decoration: none;
+    cursor: pointer;
+    transition: transform 120ms ease-out, background-color 120ms ease-out;
+  }
+
+  .button.primary { border-color: #fff; background: #fff; color: #0b0c12; }
+  .button:active { transform: scale(0.97); }
+
+  @media (hover: hover) {
+    .button:hover { background: rgba(255, 255, 255, 0.2); }
+    .button.primary:hover { background: #e9eaee; }
+  }
+
+  .pitch .fine { margin-top: 16px; font-size: 0.85rem; color: rgba(255, 255, 255, 0.6); }
+
+  .pause {
+    position: absolute;
+    right: 16px;
+    bottom: 16px;
+    padding: 6px 12px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(11, 12, 18, 0.5);
+    color: var(--soft);
+    font: 500 0.75rem var(--sans);
+    cursor: pointer;
+  }
+
+  section { max-width: 1040px; margin: 0 auto; padding: 96px 24px 0; }
+  h2 { font: 700 1.9rem/1.15 var(--round); letter-spacing: -0.01em; text-wrap: balance; }
+  .lead { max-width: 52ch; margin-top: 12px; color: var(--soft); }
+
+  .features {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 48px 56px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .features .number { font: 600 0.8rem var(--mono); color: var(--gold); }
+  .features h3 { margin: 6px 0 8px; font: 650 1.3rem/1.2 var(--round); }
+  .features p { color: var(--soft); }
+
+  /* The menu, built from markup. */
+  .split { display: grid; grid-template-columns: 1fr 320px; gap: 56px; align-items: center; }
+
+  .menu {
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: rgba(30, 32, 44, 0.9);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    font-size: 0.9rem;
+    user-select: none;
+    pointer-events: none;
+  }
+
+  .menu div { display: flex; gap: 8px; padding: 5px 10px; border-radius: 7px; }
+  .menu div::before { content: ""; width: 14px; }
+  .menu .on::before { content: "✓"; }
+  .menu .head { color: var(--mute); }
+  .menu .pick { background: #2f6bff; }
+  .menu hr { margin: 5px 10px; border: 0; border-top: 1px solid var(--line); }
+
+  .cast {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 16px;
+    margin: 40px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .cast li { padding: 24px 16px 20px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
+
+  .cast img {
+    display: block;
+    width: auto;
+    height: 72px;
+    margin-bottom: 16px;
+    image-rendering: pixelated;
+  }
+
+  .cast h3 { font: 600 0.95rem var(--mono); }
+  .cast p { margin-top: 6px; font-size: 0.9rem; line-height: 1.45; color: var(--soft); }
+
+  .command {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    max-width: 880px;
+    margin-top: 28px;
+    padding: 14px 14px 14px 20px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--panel);
+  }
+
+  /* min-width lets the long command scroll inside its box on a phone. */
+  .command code { flex: 1; min-width: 0; overflow-x: auto; font: 0.85rem var(--mono); white-space: nowrap; }
+
+  .command button {
+    flex: none;
+    width: 76px;
+    height: 34px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--ink);
+    font: 600 0.8rem var(--sans);
+    cursor: pointer;
+    transition: transform 120ms ease-out;
+  }
+
+  .command button:active { transform: scale(0.97); }
+  .or { margin-top: 16px; color: var(--soft); }
+  .limits p { max-width: 62ch; color: var(--mute); font-size: 0.95rem; }
+  .limits h2 { margin-bottom: 12px; font-size: 1.2rem; color: var(--soft); }
+
+  footer {
+    max-width: 1040px;
+    margin: 96px auto 0;
+    padding: 28px 24px 48px;
+    border-top: 1px solid var(--line);
+    color: var(--mute);
+    font-size: 0.85rem;
+  }
+
+  @media (max-width: 820px) {
+    .features, .split { grid-template-columns: 1fr; }
+    .cast { grid-template-columns: repeat(2, 1fr); }
+    section { padding-top: 72px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="lock">
+  <video src="gameplay.mp4" poster="poster.jpg" autoplay muted loop playsinline preload="metadata" aria-label="Pixel agents fight bugs on the Insomnix lock screen"></video>
+  <div class="scrim"></div>
+
+  <div class="clock" aria-hidden="true">
+    <p class="date">Monday, 30 November</p>
+    <p class="time">9:41</p>
+  </div>
+
+  <div class="pitch">
+    <img src="icon.png" width="84" height="84" alt="">
+    <h1>Insomnix</h1>
+    <p class="tagline">Your agents work all night.<br>Your Mac stays awake and locked.</p>
+    <div class="actions">
+      <a class="button primary" href="https://github.com/tornikegomareli/Insomnix/releases/latest/download/Insomnix.dmg">Download for macOS</a>
+      <a class="button" href="https://github.com/tornikegomareli/Insomnix">View on GitHub</a>
+    </div>
+    <p class="fine">Free and open source. Requires macOS 26.</p>
+  </div>
+
+  <button class="pause" type="button" aria-pressed="false">Pause video</button>
+</header>
+
+<main>
+  <section>
+    <ul class="features">
+      <li>
+        <span class="number">01</span>
+        <h3>It stays awake</h3>
+        <p>Insomnix blocks sleep, the screen saver, and the idle lock while your agents run. Turn it on and off from the menu bar.</p>
+      </li>
+      <li>
+        <span class="number">02</span>
+        <h3>It stays locked</h3>
+        <p>One click blurs everything behind a lock screen. Nothing gets through until you use Touch ID or your password. A wrong password sets off the alarm.</p>
+      </li>
+      <li>
+        <span class="number">03</span>
+        <h3>It shows the work</h3>
+        <p>Each agent that runs on your Mac is a pixel hero on the lock screen. They hunt bugs while the real agents work. The busier your agents are, the bigger the fight.</p>
+      </li>
+      <li>
+        <span class="number">04</span>
+        <h3>It is never the same twice</h3>
+        <p>Every lock generates a new level: six sceneries, eight situations, and a few mutators. A boss rush in deep space. A civil war on a neon rooftop. A coffee break on a circuit board.</p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="split">
+    <div>
+      <h2>One menu, a few switches</h2>
+      <p class="lead">Two owl eyes sit in the menu bar. Open eyes mean your Mac stays awake. Closed eyes mean it may sleep. Keep the display on, or let it sleep while the Mac works.</p>
+    </div>
+    <div class="menu" role="img" aria-label="The Insomnix menu: Keep Mac Awake, Keep Display On, Lock Screen, Agents on the Lock Screen, Launch at Login, Check for Updates">
+      <div class="head">Your Mac stays awake</div>
+      <hr>
+      <div class="on">Keep Mac Awake</div>
+      <div class="on">Keep Display On</div>
+      <hr>
+      <div class="pick">Lock Screen</div>
+      <div class="on">Agents on the Lock Screen</div>
+      <hr>
+      <div class="on">Launch at Login</div>
+      <div>Check for Updates…</div>
+    </div>
+  </section>
+
+  <section>
+    <h2>The night shift</h2>
+    <p class="lead">A hero fights only while its process runs. The rest sleep, and wake up for the boss and for intruders.</p>
+    <ul class="cast">
+      <li>
+        <img src="sprites/claude.png" alt="">
+        <h3>claude</h3>
+        <p>Fires spark bursts and charges an ultrathink beam.</p>
+      </li>
+      <li>
+        <img src="sprites/codex.png" alt="">
+        <h3>codex</h3>
+        <p>Shoots diff rounds of + and −, and lobs a patch bomb.</p>
+      </li>
+      <li>
+        <img src="sprites/pi.png" alt="">
+        <h3>pi</h3>
+        <p>Flings the digits that orbit it, one ring at a time.</p>
+      </li>
+      <li>
+        <img src="sprites/cursor.png" alt="">
+        <h3>cursor</h3>
+        <p>Dashes, clicks, and drag-selects bugs to delete them.</p>
+      </li>
+      <li>
+        <img src="sprites/grok.png" alt="">
+        <h3>grok</h3>
+        <p>Carries a flamethrower and a rocket that ends in RUD.</p>
+      </li>
+    </ul>
+  </section>
+
+  <section id="install">
+    <h2>Install</h2>
+    <p class="lead">Paste this in Terminal. It downloads the latest release and puts Insomnix in Applications.</p>
+    <div class="command">
+      <code>curl -fsSL https://raw.githubusercontent.com/tornikegomareli/Insomnix/main/install.sh | bash</code>
+      <button type="button" data-copy>Copy</button>
+    </div>
+    <p class="or">Or <a href="https://github.com/tornikegomareli/Insomnix/releases/latest/download/Insomnix.dmg">download Insomnix.dmg</a>. The app is signed and notarized, and it updates itself.</p>
+  </section>
+
+  <section class="limits">
+    <h2>What the lock is not</h2>
+    <p>Insomnix draws its lock over your desktop. It is not the macOS lock screen: a restart ends it, and macOS permission prompts can appear above it. Use it to keep eyes and hands off your work at a desk, not as your only protection.</p>
+  </section>
+</main>
+
+<footer>
+  <p>MIT license. <a href="https://github.com/tornikegomareli/Insomnix">Source on GitHub</a>. Insomnix is not affiliated with Anthropic, OpenAI, Anysphere, xAI, or the makers of pi.</p>
+</footer>
+
+<script>
+  // The clock on the page is a real clock, as on the lock screen.
+  const time = document.querySelector(".time");
+  const date = document.querySelector(".date");
+  function tick() {
+    const now = new Date();
+    time.textContent = now.getHours() + ":" + String(now.getMinutes()).padStart(2, "0");
+    date.textContent = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  }
+  tick();
+  setInterval(tick, 5000);
+
+  const video = document.querySelector("video");
+  const pause = document.querySelector(".pause");
+  function setPaused(isPaused) {
+    if (isPaused) { video.pause(); } else { video.play(); }
+    pause.setAttribute("aria-pressed", String(isPaused));
+    pause.textContent = isPaused ? "Play video" : "Pause video";
+  }
+  pause.addEventListener("click", () => setPaused(!video.paused));
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { setPaused(true); }
+
+  const copy = document.querySelector("[data-copy]");
+  copy.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(copy.previousElementSibling.textContent);
+    copy.textContent = "Copied";
+    setTimeout(() => { copy.textContent = "Copy"; }, 1500);
+  });
+</script>
+</body>
+</html>
