@@ -21,6 +21,9 @@ final class LockController {
         guard !isLocked else { return }
         isLocked = true
         previousApp = NSWorkspace.shared.frontmostApplication
+        model.password = ""
+        model.touchIDView = nil
+        model.isUnlocking = false
         // Kiosk mode: no Dock, menu bar, app switching, force quit, or logout.
         NSApp.presentationOptions = [
             .hideDock, .hideMenuBar, .disableAppleMenu, .disableProcessSwitching,
@@ -36,19 +39,23 @@ final class LockController {
         isLocked = false
         touchIDContext?.invalidate()
         touchIDContext = nil
-        model.touchIDView = nil
-        model.password = ""
+        model.isUnlocking = true
         enableSystemHotKeys()
         NSApp.presentationOptions = []
         previousApp?.activate()
         let closing = windows
         windows = []
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.25
+            context.duration = 0.35
             closing.forEach { $0.animator().alphaValue = 0 }
         } completionHandler: {
             MainActor.assumeIsolated {
                 closing.forEach { $0.close() }
+                // The password stays visible during the fade. Skip the cleanup
+                // if the screen locked again in the meantime.
+                guard !self.isLocked else { return }
+                self.model.password = ""
+                self.model.touchIDView = nil
             }
         }
     }
@@ -93,7 +100,7 @@ final class LockController {
         takeFocus()
         guard animated else { return }
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.35
+            context.duration = 0.45
             windows.forEach { $0.animator().alphaValue = 1 }
         }
     }
@@ -147,11 +154,12 @@ final class LockController {
         Task {
             let isCorrect = await verifyLoginPassword(password)
             model.isVerifying = false
-            model.password = ""
             if isCorrect {
                 unlock()
             } else {
+                model.password = ""
                 model.failedAttempts += 1
+                NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
             }
         }
     }
@@ -162,7 +170,7 @@ final class LockController {
         touchIDContext = context
         // Pairing the view with the context shows Touch ID inside the lock
         // screen. The standard alert would open below the shielding window.
-        model.touchIDView = LAAuthenticationView(context: context, controlSize: .regular)
+        model.touchIDView = LAAuthenticationView(context: context, controlSize: .small)
         let id = ObjectIdentifier(context)
         context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "unlock the screen") { @Sendable success, error in
             let code = (error as? LAError)?.code
