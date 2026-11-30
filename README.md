@@ -5,7 +5,7 @@
 <p align="center">Keeps your Mac awake and locked while your agents work.</p>
 
 <p align="center">
-  <img src="docs/screenshot.png" width="90%" alt="Pixel agents fight a merge conflict boss in deep space on the Insomnix lock screen" />
+  <img src="docs/gameplay.gif" alt="Pixel agents fight through four generated levels on the Insomnix lock screen, from a civil war on a neon rooftop to a merge conflict boss in deep space" />
 </p>
 
 ## Why
