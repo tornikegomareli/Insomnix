@@ -2,15 +2,48 @@ import Metal
 import SpriteKit
 import UniformTypeIdentifiers
 
-/// Test aid: `Insomnix --dump-frames DIR SEED...` renders one Night Shift
-/// level per seed offscreen and writes a contact sheet for each. The levels
-/// can then be checked without a lock on the screen.
+/// Test aid: renders Night Shift levels offscreen, so they can be checked
+/// and filmed without a lock on the screen.
+///
+///   Insomnix --dump-frames DIR SEED...      one contact sheet per seed
+///   Insomnix --record DIR SEED SECONDS      PNG frames of one level
 enum FrameDump {
     private static let width = 1280
     private static let height = 720
 
     /// One sheet per seed: twelve frames, two seconds apart, in reading order.
     static func run(to directory: String, seeds: [UInt64]) {
+        for seed in seeds {
+            var frames: [CGImage] = []
+            let scene = render(seed: seed, seconds: 24) { step, frame in
+                if step % 120 == 90 { frames.append(frame()) }
+            }
+            let tile = CGSize(width: width / 2, height: height / 2)
+            let context = CGContext(
+                data: nil, width: Int(tile.width) * 4, height: Int(tile.height) * 3, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            for (index, frame) in frames.enumerated() {
+                let origin = CGPoint(x: CGFloat(index % 4) * tile.width, y: CGFloat(2 - index / 4) * tile.height)
+                context.draw(frame, in: CGRect(origin: origin, size: tile))
+            }
+            write(context.makeImage()!, to: "\(directory)/seed-\(seed).png")
+            print("seed \(seed): \(scene.level.biome.title) / \(scene.level.situation.title) / \(scene.level.mutator.title ?? "no mutator"), bugs fixed \(scene.bugsFixed)")
+        }
+    }
+
+    /// Writes one level as PNG frames, thirty per second, for a video.
+    static func record(to directory: String, seed: UInt64, seconds: Int) {
+        var count = 0
+        _ = render(seed: seed, seconds: seconds) { step, frame in
+            guard step % 2 == 0 else { return }
+            count += 1
+            write(frame(), to: String(format: "%@/frame-%05d.png", directory, count))
+        }
+        print("seed \(seed): wrote \(count) frames")
+    }
+
+    /// Steps one level sixty times a second. `visit` gets each step and a closure that draws its frame.
+    private static func render(seed: UInt64, seconds: Int, visit: (_ step: Int, _ frame: () -> CGImage) -> Void) -> NightShiftScene {
         let device = MTLCreateSystemDefaultDevice()!
         let queue = device.makeCommandQueue()!
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
@@ -23,41 +56,32 @@ enum FrameDump {
         pass.colorAttachments[0].clearColor = MTLClearColor(red: 0.075, green: 0.075, blue: 0.085, alpha: 1)
         pass.colorAttachments[0].storeAction = .store
 
-        for seed in seeds {
-            let scene = NightShiftScene(size: CGSize(width: width, height: height))
-            scene.isLive = false
-            scene.seed = seed
-            // Without a view, the resize mode would shrink the scene to nothing.
-            scene.scaleMode = .fill
-            let renderer = SKRenderer(device: device)
-            renderer.scene = scene
-            var frames: [CGImage] = []
-            for step in 0..<(24 * 60) {
-                // Every agent has a process, and the load is high.
-                if step == 60 { scene.apply(counts: [.claude: 2, .codex: 1, .pi: 1, .cursor: 1, .grok: 1], load: 9) }
-                renderer.update(atTime: Double(step) / 60 + 1)
-                guard step % 120 == 90 else { continue }
+        let scene = NightShiftScene(size: CGSize(width: width, height: height))
+        scene.isLive = false
+        scene.seed = seed
+        // Without a view, the resize mode would shrink the scene to nothing.
+        scene.scaleMode = .fill
+        let renderer = SKRenderer(device: device)
+        renderer.scene = scene
+        for step in 0..<(seconds * 60) {
+            // Every agent has a process, and the load is high.
+            if step == 60 { scene.apply(counts: [.claude: 2, .codex: 1, .pi: 1, .cursor: 1, .grok: 1], load: 9) }
+            renderer.update(atTime: Double(step) / 60 + 1)
+            visit(step) {
                 let buffer = queue.makeCommandBuffer()!
                 renderer.render(withViewport: CGRect(x: 0, y: 0, width: width, height: height), commandBuffer: buffer, renderPassDescriptor: pass)
                 buffer.commit()
                 buffer.waitUntilCompleted()
-                frames.append(image(from: target))
+                return image(from: target)
             }
-
-            let tile = CGSize(width: width / 2, height: height / 2)
-            let context = CGContext(
-                data: nil, width: Int(tile.width) * 4, height: Int(tile.height) * 3, bitsPerComponent: 8, bytesPerRow: 0,
-                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-            for (index, frame) in frames.enumerated() {
-                let origin = CGPoint(x: CGFloat(index % 4) * tile.width, y: CGFloat(2 - index / 4) * tile.height)
-                context.draw(frame, in: CGRect(origin: origin, size: tile))
-            }
-            let url = URL(fileURLWithPath: directory).appendingPathComponent("seed-\(seed).png")
-            let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)!
-            CGImageDestinationAddImage(destination, context.makeImage()!, nil)
-            CGImageDestinationFinalize(destination)
-            print("seed \(seed): \(scene.level.biome.title) / \(scene.level.situation.title) / \(scene.level.mutator.title ?? "no mutator"), bugs fixed \(scene.bugsFixed)")
         }
+        return scene
+    }
+
+    private static func write(_ image: CGImage, to path: String) {
+        let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, UTType.png.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(destination, image, nil)
+        CGImageDestinationFinalize(destination)
     }
 
     private static func image(from texture: MTLTexture) -> CGImage {
