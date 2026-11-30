@@ -7,6 +7,7 @@ import SwiftUI
 
 final class LockController {
     private(set) var isLocked = false
+    var onUnlock: () -> Void = {}
     private let model = LockModel()
     private var windows: [NSWindow] = []
     private var previousApp: NSRunningApplication?
@@ -46,6 +47,7 @@ final class LockController {
     func unlock() {
         guard isLocked else { return }
         isLocked = false
+        onUnlock()
         focusTask?.cancel()
         touchIDContext?.invalidate()
         touchIDContext = nil

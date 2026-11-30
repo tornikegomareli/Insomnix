@@ -4,6 +4,7 @@ import ServiceManagement
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let lock = LockController()
+    private let updater = Updater()
     private var statusItem: NSStatusItem?
     private var sleepAssertion: IOPMAssertionID = 0
     private let statusLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
@@ -37,11 +38,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         loginItem.target = self
         menu.addItem(loginItem)
+        menu.addItem(withTitle: "Check for Updates…", action: #selector(Updater.checkForUpdates), keyEquivalent: "").target = updater
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Insomnix", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
         statusItem = item
         applySleepSettings()
+
+        updater.isLocked = { [lock] in lock.isLocked }
+        lock.onUnlock = { [updater] in updater.screenDidUnlock() }
+        updater.start()
 
         // Test aid: `Insomnix --unlock-after 10` locks at launch and unlocks by itself.
         let arguments = CommandLine.arguments
