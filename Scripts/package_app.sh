@@ -5,8 +5,8 @@ CONF=${1:-release}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
-APP_NAME=${APP_NAME:-Veil}
-BUNDLE_ID=${BUNDLE_ID:-com.tgomareli.veil}
+APP_NAME=${APP_NAME:-Insomnix}
+BUNDLE_ID=${BUNDLE_ID:-com.tgomareli.insomnix}
 MACOS_MIN_VERSION=${MACOS_MIN_VERSION:-26.0}
 MENU_BAR_APP=${MENU_BAR_APP:-1}
 SIGNING_MODE=${SIGNING_MODE:-}

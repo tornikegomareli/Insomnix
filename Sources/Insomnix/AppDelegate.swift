@@ -12,7 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         IOPMAssertionCreateWithName(
             kIOPMAssertPreventUserIdleDisplaySleep as CFString,
             IOPMAssertionLevel(kIOPMAssertionLevelOn),
-            "Veil keeps the Mac awake" as CFString,
+            "Insomnix keeps the Mac awake" as CFString,
             &sleepAssertion)
 
         // The lock can disable system shortcuts (Spotlight, Mission Control)
@@ -20,15 +20,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
 
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "lock.shield", accessibilityDescription: "Veil")
+        item.button?.image = NSImage(systemSymbolName: "lock.shield", accessibilityDescription: "Insomnix")
         let menu = NSMenu()
         menu.addItem(withTitle: "Lock Screen", action: #selector(lockScreen), keyEquivalent: "").target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit Veil", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "Quit Insomnix", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
         statusItem = item
 
-        // Test aid: `Veil --unlock-after 10` locks at launch and unlocks by itself.
+        // Test aid: `Insomnix --unlock-after 10` locks at launch and unlocks by itself.
         let arguments = CommandLine.arguments
         if let index = arguments.firstIndex(of: "--unlock-after"),
            let seconds = arguments.dropFirst(index + 1).first.flatMap(Double.init) {

@@ -2,14 +2,14 @@
 import PackageDescription
 
 let package = Package(
-    name: "Veil",
+    name: "Insomnix",
     platforms: [
         .macOS(.v26),
     ],
     targets: [
         .executableTarget(
-            name: "Veil",
-            path: "Sources/Veil",
+            name: "Insomnix",
+            path: "Sources/Insomnix",
             swiftSettings: [
                 .defaultIsolation(MainActor.self),
             ])
