@@ -21,7 +21,9 @@ if let index = arguments.firstIndex(of: "--record"), arguments.count > index + 3
         size = (parts[0], parts[1])
     }
     let fps = value(after: "--fps").flatMap { Int($0) } ?? 30
-    FrameDump.record(to: arguments[index + 1], seed: seed, seconds: seconds, size: size, fps: fps)
+    FrameDump.record(
+        to: arguments[index + 1], seed: seed, seconds: seconds, size: size, fps: fps,
+        hasClock: !arguments.contains("--no-clock"))
     exit(0)
 }
 

@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 ///   Insomnix --dump-frames DIR SEED...      one contact sheet per seed
 ///   Insomnix --record DIR SEED SECONDS      PNG frames of one level
 ///       [--size 960x540] [--fps 20]         at another size or frame rate
+///       [--no-clock]                        for footage with no clock drawn on top
 ///   Insomnix --export-sprites DIR           one PNG per hero
 enum FrameDump {
     private static let width = 1280
@@ -38,11 +39,17 @@ enum FrameDump {
     ///
     /// A render at the final size keeps every art pixel sharp. A downscaled
     /// render blurs the pixel edges.
-    static func record(to directory: String, seed: UInt64, seconds: Int, size: (width: Int, height: Int)? = nil, fps: Int = 30) {
+    ///
+    /// The lock screen draws its clock over the scene, so the scene keeps the
+    /// clock area clear. Footage with no clock on top turns that off.
+    static func record(
+        to directory: String, seed: UInt64, seconds: Int,
+        size: (width: Int, height: Int)? = nil, fps: Int = 30, hasClock: Bool = true
+    ) {
         precondition(fps > 0 && 60 % fps == 0, "--fps must divide 60")
         let size = size ?? (width, height)
         var count = 0
-        _ = render(seed: seed, seconds: seconds, width: size.width, height: size.height) { step, frame in
+        _ = render(seed: seed, seconds: seconds, width: size.width, height: size.height, hasClock: hasClock) { step, frame in
             guard step % (60 / fps) == 0 else { return }
             count += 1
             write(frame(), to: String(format: "%@/frame-%05d.png", directory, count))
@@ -58,7 +65,10 @@ enum FrameDump {
     }
 
     /// Steps one level sixty times a second. `visit` gets each step and a closure that draws its frame.
-    private static func render(seed: UInt64, seconds: Int, width: Int, height: Int, visit: (_ step: Int, _ frame: () -> CGImage) -> Void) -> NightShiftScene {
+    private static func render(
+        seed: UInt64, seconds: Int, width: Int, height: Int, hasClock: Bool = true,
+        visit: (_ step: Int, _ frame: () -> CGImage) -> Void
+    ) -> NightShiftScene {
         let device = MTLCreateSystemDefaultDevice()!
         let queue = device.makeCommandQueue()!
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
@@ -76,6 +86,7 @@ enum FrameDump {
         let scene = NightShiftScene(size: CGSize(width: width, height: height))
         scene.isLive = false
         scene.seed = seed
+        scene.hasClock = hasClock
         // Without a view, the resize mode would shrink the scene to nothing.
         scene.scaleMode = .fill
         let renderer = SKRenderer(device: device)
