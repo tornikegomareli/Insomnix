@@ -136,16 +136,14 @@ if [[ ${#SWIFTPM_BUNDLES[@]} -gt 0 ]]; then
   done
 fi
 
-# Embed frameworks if any exist in the build folder.
-FRAMEWORK_DIRS=(".build/$CONF" ".build/${ARCH_LIST[0]}-apple-macosx/$CONF")
-for dir in "${FRAMEWORK_DIRS[@]}"; do
-  if compgen -G "${dir}/*.framework" >/dev/null; then
-    cp -R "${dir}/"*.framework "$APP/Contents/Frameworks/"
-    chmod -R a+rX "$APP/Contents/Frameworks"
+# Embed the frameworks that SwiftPM put next to the binary (Sparkle).
+if compgen -G "${PREFERRED_BUILD_DIR}/*.framework" >/dev/null; then
+  cp -R "${PREFERRED_BUILD_DIR}/"*.framework "$APP/Contents/Frameworks/"
+  chmod -R a+rX "$APP/Contents/Frameworks"
+  if ! otool -l "$APP/Contents/MacOS/$APP_NAME" | grep -q "@executable_path/../Frameworks"; then
     install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/MacOS/$APP_NAME"
-    break
   fi
-done
+fi
 
 if [[ -f "$ICON_TARGET" ]]; then
   cp "$ICON_TARGET" "$APP/Contents/Resources/Icon.icns"
@@ -181,20 +179,20 @@ else
   CODESIGN_ARGS=(--force --timestamp --options runtime --sign "$APP_IDENTITY")
 fi
 
-# Sign embedded frameworks and their nested binaries before the app bundle.
-sign_frameworks() {
-  local fw
-  for fw in "$APP/Contents/Frameworks/"*.framework; do
-    if [[ ! -d "$fw" ]]; then
-      continue
-    fi
-    while IFS= read -r -d '' bin; do
-      codesign "${CODESIGN_ARGS[@]}" "$bin"
-    done < <(find "$fw" -type f -perm -111 -print0)
-    codesign "${CODESIGN_ARGS[@]}" "$fw"
-  done
-}
-sign_frameworks
+# Sparkle ships helpers inside its framework, signed by nobody. codesign seals a
+# bundle by hashing its contents, so signing runs inside out: the helpers, then
+# the framework, then the app.
+SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
+for target in \
+  "$SPARKLE/Versions/B/XPCServices/Downloader.xpc" \
+  "$SPARKLE/Versions/B/XPCServices/Installer.xpc" \
+  "$SPARKLE/Versions/B/Updater.app" \
+  "$SPARKLE/Versions/B/Autoupdate" \
+  "$SPARKLE"; do
+  if [[ -e "$target" ]]; then
+    codesign "${CODESIGN_ARGS[@]}" "$target"
+  fi
+done
 
 codesign "${CODESIGN_ARGS[@]}" \
   --entitlements "$APP_ENTITLEMENTS" \
