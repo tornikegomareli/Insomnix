@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Insomnix: your Mac stays awake while your agents work</title>
-<meta name="description" content="A menu bar app for macOS. It keeps the Mac awake, locks the screen behind a blur, and turns the lock screen into a pixel game played by the agents that run on your Mac.">
+<meta name="description" content="Insomnix keeps your Mac awake the way caffeinate does, and puts its own lock over the screen. Your agents keep working behind it, and they fight on the lock screen as pixel characters.">
 <meta property="og:title" content="Insomnix">
-<meta property="og:description" content="Your agents work all night. Your Mac stays awake and locked.">
+<meta property="og:description" content="Keeps your Mac awake and locked while your agents work.">
 <meta property="og:image" content="https://tornikegomareli.github.io/Insomnix/screenshot.png">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
@@ -145,6 +145,9 @@
   h2 { font: 700 1.9rem/1.15 var(--round); letter-spacing: -0.01em; text-wrap: balance; }
   .lead { max-width: 52ch; margin-top: 12px; color: var(--soft); }
 
+  .prose p { max-width: 66ch; margin-top: 18px; color: var(--soft); font-size: 1.08rem; line-height: 1.6; }
+  .prose code, .features code { font: 0.88em var(--mono); color: var(--ink); }
+
   .features {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
@@ -264,7 +267,7 @@
   <div class="pitch">
     <img src="icon.png" width="84" height="84" alt="">
     <h1>Insomnix</h1>
-    <p class="tagline">Your agents work all night.<br>Your Mac stays awake and locked.</p>
+    <p class="tagline">Keeps your Mac awake and locked<br>while your agents work.</p>
     <div class="actions">
       <a class="button primary" href="https://github.com/tornikegomareli/Insomnix/releases/latest/download/Insomnix.dmg">Download for macOS</a>
       <a class="button" href="https://github.com/tornikegomareli/Insomnix">View on GitHub</a>
@@ -276,17 +279,24 @@
 </header>
 
 <main>
+  <section class="prose">
+    <h2>Why it exists</h2>
+    <p>macOS ties together two things that agent work needs apart. When you step away, the system locks the screen and then sleeps. Sleep stops your agents. The standard fix is <code>caffeinate</code>: hold a power assertion and the Mac stays awake. That fixes the work and breaks the privacy, because an awake Mac is also an unlocked Mac. Anyone who walks past can read your screen or use your keyboard.</p>
+    <p>Insomnix splits the two apart. It holds the same kind of power assertion, so the Mac does not idle-sleep, start the screen saver, or lock itself. Then it puts its own lock on top: a blurred window above every other window that takes the keyboard and the mouse until you authenticate. The login session underneath never changes state. Your agents keep running. They run behind a curtain.</p>
+    <p>A lock screen has to show something, so this one shows the work. Every agent process on the Mac becomes a pixel character. They fight bugs, bosses, and each other in levels that are generated fresh for each lock. The fight scales with the real CPU load of your agents, so one look from across the room tells you whether they are still working.</p>
+  </section>
+
   <section>
     <ul class="features">
       <li>
         <span class="number">01</span>
         <h3>It stays awake</h3>
-        <p>Insomnix blocks sleep, the screen saver, and the idle lock while your agents run. Turn it on and off from the menu bar.</p>
+        <p>Insomnix holds an IOKit power assertion, the mechanism <code>caffeinate</code> uses. The Mac does not idle-sleep, start the screen saver, or lock itself. Turn it on and off from the menu bar.</p>
       </li>
       <li>
         <span class="number">02</span>
         <h3>It stays locked</h3>
-        <p>One click blurs everything behind a lock screen. Nothing gets through until you use Touch ID or your password. A wrong password sets off the alarm.</p>
+        <p>One click puts a blurred window above every other window. It takes the keyboard and the mouse, and it opens for Touch ID or your password. A wrong password sets off the alarm.</p>
       </li>
       <li>
         <span class="number">03</span>
@@ -296,7 +306,7 @@
       <li>
         <span class="number">04</span>
         <h3>It is never the same twice</h3>
-        <p>Every lock generates a new level: six sceneries, eight situations, and a few mutators. A boss rush in deep space. A civil war on a neon rooftop. A coffee break on a circuit board.</p>
+        <p>Every lock generates a new level from a random seed: one of six sceneries, one of eight scenarios, and sometimes a mutator. A boss rush in deep space. A civil war on a neon rooftop. A coffee break on a circuit board.</p>
       </li>
     </ul>
   </section>
@@ -364,7 +374,7 @@
 
   <section class="limits">
     <h2>What the lock is not</h2>
-    <p>Insomnix draws its lock over your desktop. It is not the macOS lock screen: a restart ends it, and macOS permission prompts can appear above it. Use it to keep eyes and hands off your work at a desk, not as your only protection.</p>
+    <p>The lock is an abstraction drawn over your desktop. It is not the macOS lock screen. A restart ends it, macOS permission prompts can appear above it, and closing the lid still sleeps the Mac unless it is on power with an external display. It keeps eyes and hands off your work at a desk. It does not replace FileVault and the real lock when the machine is out of your sight for long.</p>
   </section>
 </main>
 
