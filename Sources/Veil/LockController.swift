@@ -12,6 +12,7 @@ final class LockController {
     private var previousApp: NSRunningApplication?
     private var hotKeyToken: UnsafeMutableRawPointer?
     private var touchIDContext: LAContext?
+    private var focusTask: Task<Void, Never>?
 
     init() {
         model.submit = { [unowned self] in checkPassword() }
@@ -32,11 +33,20 @@ final class LockController {
         showWindows(animated: true)
         disableSystemHotKeys()
         startTouchID()
+        // A system prompt can take focus and keep it, and the app that was
+        // active before the lock gets it back when the prompt closes.
+        focusTask = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(0.5))
+                if isLocked, !NSApp.isActive { takeFocus() }
+            }
+        }
     }
 
     func unlock() {
         guard isLocked else { return }
         isLocked = false
+        focusTask?.cancel()
         touchIDContext?.invalidate()
         touchIDContext = nil
         model.isUnlocking = true
@@ -71,7 +81,6 @@ final class LockController {
     func appDidResignActive() {
         guard isLocked else { return }
         takeFocus()
-        windows.first?.makeKeyAndOrderFront(nil)
     }
 
     func screensDidChange() {
@@ -83,6 +92,7 @@ final class LockController {
     // deprecated call takes focus without a user click.
     private func takeFocus() {
         NSApp.activate(ignoringOtherApps: true)
+        windows.first?.makeKeyAndOrderFront(nil)
     }
 
     // MARK: Windows
@@ -96,7 +106,6 @@ final class LockController {
             window.alphaValue = animated ? 0 : 1
             window.orderFrontRegardless()
         }
-        windows.first?.makeKey()
         takeFocus()
         guard animated else { return }
         NSAnimationContext.runAnimationGroup { context in
