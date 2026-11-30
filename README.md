@@ -32,4 +32,4 @@ The lock is an abstraction drawn over your desktop. It is not the macOS lock scr
 
 ## License
 
-MIT. Insomnix is not affiliated with Anthropic, OpenAI, Anysphere, xAI, or the makers of pi.
+[MIT](LICENSE)
