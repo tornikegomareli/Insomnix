@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var sleepAssertion: IOPMAssertionID = 0
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        _ = NightShiftScene.awakeSince  // The lock screen shows the time since launch.
         // Blocks idle display sleep, which also blocks idle system sleep,
         // the screen saver, and the idle lock that follows them.
         IOPMAssertionCreateWithName(

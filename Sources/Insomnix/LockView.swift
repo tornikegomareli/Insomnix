@@ -1,4 +1,5 @@
 import Collaboration
+import IOKit.ps
 import LocalAuthenticationEmbeddedUI
 import SpriteKit
 import SwiftUI
@@ -9,6 +10,7 @@ final class LockModel {
     var isVerifying = false
     var failedAttempts = 0
     var isUnlocking = false
+    var clockPulse = 0
     var touchIDView: LAAuthenticationView?
     var submit: () -> Void = {}
     let fullName = NSFullUserName()
@@ -19,41 +21,69 @@ struct LockView: View {
     @Bindable var model: LockModel
     let showsControls: Bool
     @State private var hasAppeared = false
-    @State private var agents = AgentScene()
+    @State private var nightShift = NightShiftScene()
     @FocusState private var isPasswordFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isShown: Bool { hasAppeared && !model.isUnlocking }
 
+    /// The game runs at half rate on battery.
+    private var framesPerSecond: Int {
+        let source = IOPSGetProvidingPowerSourceType(IOPSCopyPowerSourcesInfo().takeRetainedValue()).takeUnretainedValue() as String
+        return source == kIOPSACPowerValue ? 60 : 30
+    }
+
     var body: some View {
         GeometryReader { proxy in
+            // The game runs in front of the clock and behind the unlock controls.
             ZStack {
                 backdrop
+                if showsControls {
+                    clock(size: (proxy.size.height * 0.125).rounded())
+                        .phaseAnimator([1, 1.04, 1], trigger: model.clockPulse) { clock, scale in
+                            clock.scaleEffect(scale)
+                        } animation: { _ in
+                            .spring(response: 0.25, dampingFraction: 0.5)
+                        }
+                        .modifier(Materialize(isShown: isShown))
+                        .foregroundStyle(.white)
+                        .padding(.top, proxy.size.height * 0.085)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                }
                 if !reduceMotion {
-                    SpriteView(scene: agents, preferredFramesPerSecond: 30, options: [.allowsTransparency])
+                    SpriteView(
+                        scene: nightShift,
+                        preferredFramesPerSecond: framesPerSecond,
+                        options: [.allowsTransparency])
                         .allowsHitTesting(false)
                         .focusable(false)
                         .opacity(isShown ? 1 : 0)
                 }
                 if showsControls {
-                    VStack(spacing: 0) {
-                        clock(size: (proxy.size.height * 0.125).rounded())
-                            .modifier(Materialize(isShown: isShown))
-                        Spacer()
-                        controls
-                    }
-                    .padding(.top, proxy.size.height * 0.085)
-                    .padding(.bottom, proxy.size.height * 0.07)
-                    .foregroundStyle(.white)
+                    controls
+                        .foregroundStyle(.white)
+                        .padding(.bottom, proxy.size.height * 0.07)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
                 }
             }
         }
         .ignoresSafeArea()
         .animation(.easeOut(duration: 0.25), value: model.isUnlocking)
         .onAppear {
+            nightShift.hasClock = showsControls
+            if showsControls {
+                nightShift.onTick = { [model] in model.clockPulse += 1 }
+            }
             withAnimation(.spring(response: 0.7, dampingFraction: 1).delay(0.1)) {
                 hasAppeared = true
             }
+        }
+        .onChange(of: model.failedAttempts) { nightShift.intruderAlert() }
+        .onChange(of: model.password) { _, password in
+            if !password.isEmpty { nightShift.someoneIsTyping() }
+        }
+        .onChange(of: model.isUnlocking) { _, isUnlocking in
+            if isUnlocking { nightShift.welcomeBack() }
         }
     }
 
