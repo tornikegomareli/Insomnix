@@ -5,7 +5,7 @@ import Foundation
 nonisolated enum Roster {
     nonisolated struct Sample: Sendable {
         /// One count per agent, in the order of `AgentID`.
-        var counts = [0, 0, 0, 0]
+        var counts = [0, 0, 0, 0, 0]
         var load = 0.0
     }
 
@@ -44,6 +44,7 @@ nonisolated enum Roster {
             case "pi": agent = 2
             case "cursor-agent": agent = 3
             case "Cursor" where fields[3].hasSuffix("/Contents/MacOS/Cursor"): agent = 3
+            case "grok", "grok-cli": agent = 4
             default: agent = nil
             }
             entries[pid] = Entry(parent: parent, cpu: cpu, agent: agent)

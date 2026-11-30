@@ -22,6 +22,7 @@ struct LockView: View {
     let showsControls: Bool
     @State private var hasAppeared = false
     @State private var nightShift = NightShiftScene()
+    @State private var floor: CGImage?
     @FocusState private var isPasswordFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -35,9 +36,17 @@ struct LockView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            // The game runs in front of the clock and behind the unlock controls.
+            // The floor lies below the clock. The game runs in front of the clock
+            // and behind the unlock controls.
             ZStack {
                 backdrop
+                if let floor {
+                    // The generated floor of the level, in art pixels.
+                    Image(decorative: floor, scale: 1)
+                        .interpolation(.none)
+                        .resizable()
+                        .opacity(isShown ? 1 : 0)
+                }
                 if showsControls {
                     clock(size: (proxy.size.height * 0.125).rounded())
                         .phaseAnimator([1, 1.04, 1], trigger: model.clockPulse) { clock, scale in
@@ -69,8 +78,10 @@ struct LockView: View {
         }
         .ignoresSafeArea()
         .animation(.easeOut(duration: 0.25), value: model.isUnlocking)
+        .animation(.easeInOut(duration: 0.8), value: floor)
         .onAppear {
             nightShift.hasClock = showsControls
+            nightShift.onFloor = { floor = $0 }
             if showsControls {
                 nightShift.onTick = { [model] in model.clockPulse += 1 }
             }

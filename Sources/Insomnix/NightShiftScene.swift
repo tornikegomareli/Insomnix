@@ -6,6 +6,8 @@ final class NightShiftScene: SKScene {
     /// The clock is on the primary screen only.
     var hasClock = true
     var onTick: () -> Void = {}
+    /// Receives the floor of each new level. Without it, the scene draws the floor itself.
+    var onFloor: ((CGImage) -> Void)?
     /// Offline rendering turns this off: no process sampling, no wall clock.
     var isLive = true
 
@@ -24,6 +26,24 @@ final class NightShiftScene: SKScene {
     var counts: [AgentID: Int] = [:]
     var bugsFixed = UserDefaults.standard.integer(forKey: "bugsFixed")
     var alarmUntil: TimeInterval = 0
+
+    /// The level in play. A fixed `seed` makes offline renders repeatable.
+    var seed: UInt64?
+    var level = Level(seed: 0)
+    var scenery = SKNode()
+    var floorRows = 0
+    var obstacles: [(center: CGPoint, radius: CGFloat)] = []
+    var hazards: [(center: CGPoint, radius: CGFloat, until: TimeInterval)] = []
+    var levelEndsAt = TimeInterval.infinity
+    var eventIn: TimeInterval = 0
+    var breakUntil: TimeInterval = 0
+    var breakPoint = CGPoint.zero
+    var teamScores = [0, 0]
+    var teamNames = ("tabs", "spaces")
+    var heroScale: CGFloat = 1
+    var speedScale: CGFloat = 1
+    var gravityScale: CGFloat = 1
+    var bugScale: CGFloat = 1
 
     private var hasStarted = false
     private var lastUpdate: TimeInterval = 0
@@ -143,6 +163,10 @@ final class NightShiftScene: SKScene {
             world.addChild(mote)
             motes.append(mote)
         }
+        // Test aid: `--seed N` fixes the first level of a live lock.
+        let arguments = CommandLine.arguments
+        let forced = arguments.firstIndex(of: "--seed").flatMap { arguments.dropFirst($0 + 1).first }.flatMap { UInt64($0) }
+        beginLevel(seed: seed ?? forced ?? .random(in: 0...UInt64.max))
         for (index, id) in AgentID.allCases.enumerated() {
             deploy(id, after: 0.25 + Double(index) * 0.12)
         }
@@ -164,6 +188,7 @@ final class NightShiftScene: SKScene {
         hero.home = [
             CGPoint(x: margin, y: size.height * 0.22), CGPoint(x: size.width - margin, y: size.height * 0.22),
             CGPoint(x: margin, y: size.height * 0.45), CGPoint(x: size.width - margin, y: size.height * 0.45),
+            CGPoint(x: margin, y: size.height * 0.68),
         ][id.rawValue] + CGVector(dx: .random(in: -px * 6...px * 6), dy: .random(in: -px * 6...px * 6))
         hero.node.position = randomPoint()
         hero.goal = randomPoint()
@@ -200,20 +225,24 @@ final class NightShiftScene: SKScene {
     // MARK: Director
 
     private func direct(_ dt: TimeInterval) {
+        // The situation of the level sets how often bugs come.
+        let rate = level.situation.spawnRate
         spawnIn -= dt
-        if spawnIn <= 0, bugs.count < Int(8 + 30 * heat) {
-            spawnIn = (3.2 - 2.75 * heat) * .random(in: 0.6...1.4)
-            if Int.random(in: 0..<5) == 0 {
+        if spawnIn <= 0, time >= breakUntil, bugs.count < Int((8 + 30 * heat) * rate.squareRoot()) {
+            spawnIn = (3.2 - 2.75 * heat) * .random(in: 0.6...1.4) / rate
+            if Int.random(in: 0..<100) < (level.situation == .fridayDeploy ? 35 : 20) {
                 openPortal(.glitch, at: edgePoint())
             } else {
                 openPortal(.beetle, at: edgePoint(), count: .random(in: 1...3))
             }
         }
+        directSituation(dt)
+        if time >= levelEndsAt { nextLevel() }
 
         // With nothing to hunt, two heroes settle an old argument.
         duelIn -= dt
         let awake = heroes.filter { isAwake($0) && $0.stun <= 0 }
-        if duelIn <= 0, bugs.count < 3, awake.count >= 2 {
+        if duelIn <= 0, bugs.count < 3, awake.count >= 2, level.situation != .civilWar, time >= breakUntil {
             duelIn = .random(in: 22...40)
             let pair = awake.shuffled().prefix(2)
             let topic = [("tabs!", "spaces!"), ("vim!", "emacs!"), ("rebase!", "merge!"), ("rust!", "go!")].randomElement()!
@@ -228,7 +257,7 @@ final class NightShiftScene: SKScene {
         chatterIn -= dt
         if chatterIn <= 0, let hero = awake.randomElement() {
             chatterIn = .random(in: 4...9)
-            say(hero, Self.workLines.randomElement()!)
+            say(hero, (Bool.random() ? hero.art.lines : Self.workLines).randomElement()!)
         }
 
         typingReactIn -= dt
@@ -293,9 +322,9 @@ final class NightShiftScene: SKScene {
 
     @discardableResult
     func spawn(_ kind: BugKind, at point: CGPoint) -> Bug {
-        let bug = Bug(kind: kind, px: px)
+        let bug = Bug(kind: kind, px: px, scale: bugScale)
         bug.node.position = point
-        bug.seeksClock = hasClock && kind == .beetle && Int.random(in: 0..<100) < 55
+        bug.seeksClock = hasClock && kind == .beetle && (level.situation == .defendTheClock || Int.random(in: 0..<100) < 55)
         if kind == .boss {
             let bar = SKSpriteNode(color: SKColor(rgb: 0xFFD23F), size: CGSize(width: bug.sprite.size.width, height: px))
             bar.anchorPoint = CGPoint(x: 0, y: 0.5)
@@ -461,6 +490,7 @@ final class NightShiftScene: SKScene {
 
     /// A kind with a process is on duty. Up to four heroes show per kind.
     func apply(counts: [AgentID: Int], load: Double) {
+        guard hasStarted else { return }
         self.counts = counts
         self.load = load
         heat += (min(max(load / 10, 0.3), 1) - heat) * 0.5
@@ -507,8 +537,12 @@ final class NightShiftScene: SKScene {
 
         let awake = Int(Date().timeIntervalSince(Self.awakeSince))
         let roster = AgentID.allCases.map { "\($0.art.name) x\(counts[$0, default: 0])" }.joined(separator: "  ")
+        var headline = "\(level.biome.title) / \(level.situation.title)"
+        if level.situation == .civilWar {
+            headline = "\(teamNames.0) \(teamScores[0]) : \(teamScores[1]) \(teamNames.1)"
+        }
         let texts = [
-            "night shift",
+            headline,
             "bugs fixed \(String(format: "%06d", bugsFixed))",
             String(format: "awake %02d:%02d:%02d", awake / 3600, awake / 60 % 60, awake % 60),
             roster,

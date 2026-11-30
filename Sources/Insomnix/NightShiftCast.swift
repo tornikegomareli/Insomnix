@@ -2,7 +2,7 @@ import SpriteKit
 
 /// The agents the lock screen knows. A kind is awake when a process of it runs.
 enum AgentID: Int, CaseIterable {
-    case claude, codex, pi, cursor
+    case claude, codex, pi, cursor, grok
 
     var art: HeroArt { HeroArt.all[rawValue] }
 }
@@ -19,13 +19,16 @@ struct HeroArt {
     let lid: Character
     let range: CGFloat
     let speed: CGFloat
+    /// Things only this agent says.
+    let lines: [String]
+    var outline = Pixels.ink
 
     func frame(_ index: Int, asleep: Bool = false, flat: UInt32? = nil) -> SKTexture {
         var rows = body
         if asleep, let row = rows.firstIndex(where: { $0.contains(eye) }) {
             rows[row] = String(rows[row].map { $0 == eye ? lid : $0 })
         }
-        return Pixels.texture(rows + legs[index], palette: palette, flat: flat)
+        return Pixels.texture(rows + legs[index], palette: palette, outline: outline, flat: flat)
     }
 
     static let all = [
@@ -46,7 +49,8 @@ struct HeroArt {
                 [".X.S....X.S.", ".X.S....X.S."],
                 ["..X.S..X.S..", "..X.S..X.S.."],
             ],
-            eye: "K", lid: "X", range: 34, speed: 30),
+            eye: "K", lid: "X", range: 34, speed: 30,
+            lines: ["you're absolutely right!", "let me think...", "great question"]),
         HeroArt(
             name: "codex", tint: 0x3DDC84,
             palette: ["W": 0xF4F4F0, "w": 0xC9C9C2, "K": 0x1A1A1A, "G": 0x10A37F, "g": 0x7CF2C8],
@@ -64,7 +68,8 @@ struct HeroArt {
                 ["..WW....Ww..", "..WW....Ww.."],
                 ["...WW..Ww...", "...WW..Ww..."],
             ],
-            eye: "g", lid: "K", range: 44, speed: 26),
+            eye: "g", lid: "K", range: 44, speed: 26,
+            lines: ["running in sandbox", "apply_patch", "tests pass (probably)"]),
         HeroArt(
             name: "pi", tint: 0xB48CFF,
             palette: ["P": 0x9B6DFF, "L": 0xC2A6FF, "S": 0x6E44D6, "K": 0x1E1433],
@@ -82,7 +87,8 @@ struct HeroArt {
                 ["..PS....PSS.", ".PPS........"],
                 [".PPS....PS..", "........PSS."],
             ],
-            eye: "K", lid: "P", range: 40, speed: 24),
+            eye: "K", lid: "P", range: 40, speed: 24,
+            lines: ["3.14159", "minimal is best", "no mcp needed"]),
         HeroArt(
             name: "cursor", tint: 0xDCE6FF,
             palette: ["W": 0xFFFFFF, "w": 0xC8CCD8, "K": 0x111111],
@@ -104,8 +110,36 @@ struct HeroArt {
                 [".w...w...."],
                 ["..w.w....."],
             ],
-            eye: "K", lid: "W", range: 3, speed: 46),
+            eye: "K", lid: "W", range: 3, speed: 46,
+            lines: ["tab tab tab", "accept all", "composer time"]),
+        HeroArt(
+            name: "grok", tint: 0xE8EEF5,
+            palette: ["B": 0x1A1A1E, "W": 0xFFFFFF, "E": 0xFFFFFF],
+            body: [
+                "....BBBB....",
+                "..BBBBBBBW..",
+                ".BBBBBBBWBB.",
+                ".BEEBBBWBBB.",
+                "BBEEBBWBBBBB",
+                "BBBBBWBBEEBB",
+                ".BBBWBBBEEB.",
+                ".BBWBBBBBBB.",
+                "..WBBBBBBB..",
+                "....BBBB....",
+            ],
+            legs: [
+                ["...B....B...", "...B....B..."],
+                ["....B..B....", "....B..B...."],
+            ],
+            eye: "E", lid: "B", range: 20, speed: 30,
+            lines: ["based", "source: trust me", "fun mode on", "roasted"],
+            outline: 0xFFFFFF),
     ]
+
+    /// Grok's rocket.
+    static let rocket = Pixels.texture(
+        ["..W..", ".WWW.", ".WBW.", ".WWW.", ".WWW.", "RWWWR", "R.Y.R"],
+        palette: ["W": 0xF2F2F2, "B": 0x4DA3FF, "R": 0xFF4D4D, "Y": 0xFFD23F])
 }
 
 enum BugKind {
@@ -257,8 +291,11 @@ final class Bug {
     var actIn: TimeInterval = 1
     var crawled: CGFloat = 0
     var isDead = false
+    var isZombie = false
+    var speedScale: CGFloat = 1
 
-    init(kind: BugKind, px: CGFloat) {
+    /// `scale` above 1 makes a giant bug with twice the health.
+    init(kind: BugKind, px: CGFloat, scale: CGFloat = 1) {
         self.kind = kind
         switch kind {
         case .beetle:
@@ -277,10 +314,11 @@ final class Bug {
             tint = 0xFFD23F
             hp = 90
         }
+        if scale > 1.2, kind != .boss { hp *= 2 }
         maxHP = hp
         let size = frames[0].size()
-        let scale = kind == .boss ? px * 1.6 : px * 0.8
-        sprite = SKSpriteNode(texture: frames[0], size: CGSize(width: size.width * scale, height: size.height * scale))
+        let unit = kind == .boss ? px * 1.6 : px * 0.8 * scale
+        sprite = SKSpriteNode(texture: frames[0], size: CGSize(width: size.width * unit, height: size.height * unit))
         radius = sprite.size.width * 0.42
         node.addChild(sprite)
     }
@@ -300,6 +338,8 @@ final class Shot {
     weak var duelist: Hero?
     /// A mock shot hits nothing. Heroes fire them at the password field.
     var isMock = false
+    /// A flame ends without sparks.
+    var fizzles = true
 
     init(node: SKNode, velocity: CGVector, life: TimeInterval, radius: CGFloat) {
         self.node = node

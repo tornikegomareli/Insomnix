@@ -2,19 +2,16 @@ import Metal
 import SpriteKit
 import UniformTypeIdentifiers
 
-/// Test aid: `Insomnix --dump-frames DIR` renders the Night Shift scene
-/// offscreen and writes contact sheets. The animation can then be checked
-/// without a lock on the screen.
+/// Test aid: `Insomnix --dump-frames DIR SEED...` renders one Night Shift
+/// level per seed offscreen and writes a contact sheet for each. The levels
+/// can then be checked without a lock on the screen.
 enum FrameDump {
     private static let width = 1280
     private static let height = 720
 
-    static func run(to directory: String) {
-        let scene = NightShiftScene(size: CGSize(width: width, height: height))
-        scene.isLive = false
+    /// One sheet per seed: twelve frames, two seconds apart, in reading order.
+    static func run(to directory: String, seeds: [UInt64]) {
         let device = MTLCreateSystemDefaultDevice()!
-        let renderer = SKRenderer(device: device)
-        renderer.scene = scene
         let queue = device.makeCommandQueue()!
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
         descriptor.usage = [.renderTarget, .shaderRead]
@@ -26,47 +23,41 @@ enum FrameDump {
         pass.colorAttachments[0].clearColor = MTLClearColor(red: 0.075, green: 0.075, blue: 0.085, alpha: 1)
         pass.colorAttachments[0].storeAction = .store
 
-        // Each event plays once, at its time in seconds.
-        var script: [(at: Double, run: () -> Void)] = [
-            (1, { scene.apply(counts: [.claude: 3, .codex: 1, .pi: 1, .cursor: 1], load: 36) }),
-            (8, { scene.chargeTick() }),
-            (9, { scene.tick() }),
-            (13, { scene.intruderAlert() }),
-            (20, { scene.summonBoss() }),
-            (40, { scene.apply(counts: [.claude: 2], load: 3) }),
-        ]
-        var frames: [CGImage] = []
-        for step in 0..<(48 * 60) {
-            let time = Double(step) / 60
-            while let next = script.first, next.at <= time {
-                next.run()
-                script.removeFirst()
+        for seed in seeds {
+            let scene = NightShiftScene(size: CGSize(width: width, height: height))
+            scene.isLive = false
+            scene.seed = seed
+            // Without a view, the resize mode would shrink the scene to nothing.
+            scene.scaleMode = .fill
+            let renderer = SKRenderer(device: device)
+            renderer.scene = scene
+            var frames: [CGImage] = []
+            for step in 0..<(24 * 60) {
+                // Every agent has a process, and the load is high.
+                if step == 60 { scene.apply(counts: [.claude: 2, .codex: 1, .pi: 1, .cursor: 1, .grok: 1], load: 9) }
+                renderer.update(atTime: Double(step) / 60 + 1)
+                guard step % 120 == 90 else { continue }
+                let buffer = queue.makeCommandBuffer()!
+                renderer.render(withViewport: CGRect(x: 0, y: 0, width: width, height: height), commandBuffer: buffer, renderPassDescriptor: pass)
+                buffer.commit()
+                buffer.waitUntilCompleted()
+                frames.append(image(from: target))
             }
-            renderer.update(atTime: time + 1)
-            guard step % 15 == 0 else { continue }
-            let buffer = queue.makeCommandBuffer()!
-            renderer.render(withViewport: CGRect(x: 0, y: 0, width: width, height: height), commandBuffer: buffer, renderPassDescriptor: pass)
-            buffer.commit()
-            buffer.waitUntilCompleted()
-            frames.append(image(from: target))
-        }
 
-        // Twelve frames per sheet, four per second, in reading order.
-        let tile = CGSize(width: width / 2, height: height / 2)
-        for (sheet, start) in stride(from: 0, to: frames.count, by: 12).enumerated() {
+            let tile = CGSize(width: width / 2, height: height / 2)
             let context = CGContext(
                 data: nil, width: Int(tile.width) * 4, height: Int(tile.height) * 3, bitsPerComponent: 8, bytesPerRow: 0,
                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-            for (index, frame) in frames[start..<min(start + 12, frames.count)].enumerated() {
+            for (index, frame) in frames.enumerated() {
                 let origin = CGPoint(x: CGFloat(index % 4) * tile.width, y: CGFloat(2 - index / 4) * tile.height)
                 context.draw(frame, in: CGRect(origin: origin, size: tile))
             }
-            let url = URL(fileURLWithPath: directory).appendingPathComponent(String(format: "sheet-%02d.png", sheet))
+            let url = URL(fileURLWithPath: directory).appendingPathComponent("seed-\(seed).png")
             let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)!
             CGImageDestinationAddImage(destination, context.makeImage()!, nil)
             CGImageDestinationFinalize(destination)
+            print("seed \(seed): \(scene.level.biome.title) / \(scene.level.situation.title) / \(scene.level.mutator.title ?? "no mutator"), bugs fixed \(scene.bugsFixed)")
         }
-        print("wrote \((frames.count + 11) / 12) sheets, bugs fixed: \(scene.bugsFixed)")
     }
 
     private static func image(from texture: MTLTexture) -> CGImage {

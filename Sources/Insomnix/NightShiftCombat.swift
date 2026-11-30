@@ -16,7 +16,7 @@ extension NightShiftScene {
         if hero.dropIn > 0 {
             hero.dropIn -= dt
         } else if hero.height > 0 || hero.lift > 0 {
-            hero.lift -= px * 700 * step
+            hero.lift -= px * 700 * gravityScale * step
             hero.height += hero.lift * step
             if hero.height <= 0 {
                 hero.height = 0
@@ -38,7 +38,7 @@ extension NightShiftScene {
         } else if !awake {
             let toHome = hero.home - hero.node.position
             if toHome.length > px * 5 {
-                desired = toHome.unit * (hero.art.speed * px * 0.8)
+                desired = toHome.unit * (hero.art.speed * px * speedScale * 0.8)
                 hero.facing = toHome.dx < 0 ? -1 : 1
             } else {
                 hero.snoreIn -= dt
@@ -61,6 +61,11 @@ extension NightShiftScene {
             }
         }
 
+        // Everybody runs from the spot where a meteor will land.
+        if awake, hero.stun <= 0, let hazard = hazards.first(where: { $0.center.distance(to: hero.node.position) < $0.radius + px * 8 }) {
+            desired = (hero.node.position - hazard.center).unit * (hero.art.speed * px * speedScale * 1.8)
+        }
+
         let responsiveness: CGFloat = hero.stun > 0 ? 2.5 : 9
         hero.velocity = hero.velocity + (desired - hero.velocity) * min(1, responsiveness * step)
         var position = clamped(hero.node.position + hero.velocity * step)
@@ -70,6 +75,7 @@ extension NightShiftScene {
                 position = position + offset.unit * ((px * 16 - offset.length) * 0.6)
             }
         }
+        position = clamped(avoidingObstacles(position, radius: px * 5))
         hero.node.position = position
         hero.node.zPosition = 10 + (1 - position.y / size.height)
 
@@ -88,8 +94,8 @@ extension NightShiftScene {
         hero.body.texture = hero.flash > 0 ? hero.whiteFrame
             : isSleeping ? hero.sleepFrame
             : hero.frames[isMoving ? Int(hero.walked / (px * 3)) % 2 : 0]
-        hero.body.xScale = hero.facing * (1 - hero.stretch)
-        hero.body.yScale = 1 + hero.stretch + breath
+        hero.body.xScale = hero.facing * (1 - hero.stretch) * heroScale
+        hero.body.yScale = (1 + hero.stretch + breath) * heroScale
         hero.body.position.y = hero.height
         hero.shadow.setScale(max(0.4, 1 - hero.height / (px * 60)))
 
@@ -104,16 +110,21 @@ extension NightShiftScene {
     /// During an alarm the heroes ring the point. Otherwise the hero goes to it.
     private func rally(_ hero: Hero, around point: CGPoint) -> CGVector {
         let isAlarm = time < alarmUntil
+        let index = CGFloat(heroes.firstIndex { $0 === hero } ?? 0)
         var spot = point
         if isAlarm {
-            let index = CGFloat(heroes.firstIndex { $0 === hero } ?? 0)
+            // An arc above the password field.
             let angle = .pi * (index + 0.5) / CGFloat(heroes.count)
             spot = point + CGVector(dx: cos(angle) * px * 46, dy: px * 14 + sin(angle) * px * 22)
+        } else if time < breakUntil {
+            // A circle around the coffee machine.
+            let angle = 2 * .pi * index / CGFloat(heroes.count)
+            spot = point + CGVector(dx: cos(angle) * px * 26, dy: sin(angle) * px * 16)
         }
         let offset = spot - hero.node.position
         if offset.length > px * 5 {
             hero.facing = offset.dx < 0 ? -1 : 1
-            return offset.unit * (hero.art.speed * px * 1.8)
+            return offset.unit * (hero.art.speed * px * speedScale * 1.8)
         }
         hero.facing = point.x < hero.node.position.x ? -1 : 1
         if isAlarm, hero.cooldown <= 0 {
@@ -125,7 +136,7 @@ extension NightShiftScene {
 
     private func patrol(_ hero: Hero, _ dt: TimeInterval) -> CGVector {
         let position = hero.node.position
-        let speed = hero.art.speed * px
+        let speed = hero.art.speed * px * speedScale
 
         var aimPoint: CGPoint?
         var isDuel = false
@@ -135,7 +146,7 @@ extension NightShiftScene {
         } else {
             if hero.foe != nil {
                 hero.foe = nil
-                say(hero, ["truce", "LGTM", "fine."].randomElement()!)
+                if level.situation != .civilWar { say(hero, ["truce", "LGTM", "fine."].randomElement()!) }
             }
             if hero.target == nil || hero.target!.isDead {
                 // At most two heroes hunt one bug. The rest patrol, so the squad spreads out.
@@ -206,6 +217,7 @@ extension NightShiftScene {
                 switch hero.id {
                 case .claude: ultrathink(hero, aim: aim)
                 case .codex: patchBomb(hero, at: aimPoint)
+                case .grok: rocketStrike(hero, at: aimPoint)
                 default: fullCircle(hero)
                 }
             } else if hero.id == .codex {
@@ -221,7 +233,7 @@ extension NightShiftScene {
                     hero.burst = 6
                 }
             } else if hero.cooldown <= 0 {
-                hero.cooldown = hero.id == .claude ? 0.85 : 0.32
+                hero.cooldown = hero.id == .claude ? 0.85 : hero.id == .grok ? 0.09 : 0.32
                 attack(hero, toward: aimPoint, target: hero.target, duelist: isDuel ? hero : nil, isMock: false)
             }
         }
@@ -234,6 +246,7 @@ extension NightShiftScene {
         guard hero.stun <= 0, time >= hero.safeUntil else { return }
         hero.stun = 0.6
         hero.safeUntil = time + 2.4
+        if level.situation == .civilWar { teamScores[1 - team(of: hero)] += 1 }
         hero.spin = direction.dx < 0 ? 1 : -1
         hero.velocity = direction * (px * 70)
         hero.lift = px * 80
@@ -292,6 +305,18 @@ extension NightShiftScene {
             shot.trail = 0xB48CFF
             shot.damage = 2
             fired.append(shot)
+        case .grok:
+            // A short cone of fire.
+            for _ in 0..<2 {
+                let color: UInt32 = [0xFFF2A8, 0xFFB347, 0xFF6B2D].randomElement()!
+                let core = SKSpriteNode(color: SKColor(rgb: color), size: CGSize(width: px * .random(in: 1.4...2.6), height: px * .random(in: 1.4...2.6)))
+                core.blendMode = .add
+                let velocity = aim.rotated(by: .random(in: -0.32...0.32)) * (px * .random(in: 55...95))
+                let flame = addShot(core, at: origin, velocity: velocity, life: .random(in: 0.28...0.42), glow: 0xFF6B2D, glowSize: px * 9)
+                flame.fizzles = false
+                fired.append(flame)
+            }
+            hero.velocity = hero.velocity - aim * (px * 4)
         case .cursor:
             // Cursor has no gun. It clicks from where it stands.
             ring(at: point, radius: px * 9, color: 0xFFFFFF)
@@ -359,7 +384,7 @@ extension NightShiftScene {
             }
         }
         for shot in shots where shot.life <= 0 {
-            sparks(at: shot.node.position, color: shot.trail ?? 0xFFFFFF, count: 2, reach: 6)
+            if shot.fizzles { sparks(at: shot.node.position, color: shot.trail ?? 0xFFFFFF, count: 2, reach: 6) }
             shot.node.removeFromParent()
         }
         shots.removeAll { $0.life <= 0 }
@@ -467,6 +492,41 @@ extension NightShiftScene {
         }
     }
 
+    /// Grok launches a rocket. It comes down on the target: a rapid unscheduled disassembly.
+    private func rocketStrike(_ hero: Hero, at point: CGPoint) {
+        hero.special = .random(in: 12...17)
+        hero.mode = .busy(until: time + 0.7)
+        say(hero, "to the moon")
+        let texture = HeroArt.rocket
+        let rocket = SKSpriteNode(texture: texture, size: CGSize(width: texture.size().width * px, height: texture.size().height * px))
+        rocket.position = hero.node.position + CGVector(dx: 0, dy: px * 8)
+        rocket.zPosition = 36
+        let top = size.height + px * 20
+        dust(at: hero.node.position)
+        glow(at: rocket.position, color: 0xFFB347, size: px * 20, life: 0.4)
+        rocket.run(.sequence([
+            .move(to: CGPoint(x: rocket.position.x, y: top), duration: 0.55).eased(.easeIn),
+            .run { [unowned rocket] in
+                rocket.position = CGPoint(x: point.x, y: top)
+                rocket.zRotation = .pi
+            },
+            .wait(forDuration: 0.35),
+            .move(to: point, duration: 0.4).eased(.easeIn),
+            .run { [unowned self] in
+                explode(at: point, color: 0xFF8A4C, scale: 3)
+                ring(at: point, radius: px * 26, color: 0xFFD08A)
+                for bug in bugs where bug.node.position.distance(to: point) < px * 26 + bug.radius {
+                    damage(bug, 6, from: (bug.node.position - point).unit, isHeavy: true)
+                }
+                floatText("rud", at: point + CGVector(dx: 0, dy: px * 10), color: 0xFFD08A)
+                shake(6)
+                freeze(0.05)
+            },
+            .removeFromParent(),
+        ]))
+        world.addChild(rocket)
+    }
+
     /// Cursor drags a selection over a group of bugs and deletes it.
     private func selectAll(_ hero: Hero) {
         guard let anchor = hero.target?.node.position else { return }
@@ -540,7 +600,7 @@ extension NightShiftScene {
                 bug.node.position = clamped(position + toward.rotated(by: .random(in: -0.8...0.8)) * (px * .random(in: 14...30)))
             }
         case .beetle, .boss:
-            let speed = px * (bug.kind == .boss ? 9 : 17)
+            let speed = px * (bug.kind == .boss ? 9 : 17) * speedScale * bug.speedScale
             if let latch = bug.latchPoint {
                 // The beetle sits on the clock and nibbles.
                 bug.sprite.zRotation = sin(CGFloat(time) * 20 + latch.x) * 0.25
@@ -574,7 +634,9 @@ extension NightShiftScene {
         }
 
         bug.knock = bug.knock * CGFloat(pow(0.002, dt))
-        bug.node.position = clamped(bug.node.position + (walk + bug.knock) * step)
+        var moved = bug.node.position + (walk + bug.knock) * step
+        if bug.kind != .boss, bug.latchPoint == nil { moved = avoidingObstacles(moved, radius: bug.radius) }
+        bug.node.position = clamped(moved)
         bug.node.zPosition = 9 + (1 - bug.node.position.y / size.height)
 
         if bug.biteIn <= 0 {
@@ -605,6 +667,9 @@ extension NightShiftScene {
         let position = bug.node.position
         guard bug.kind == .boss else {
             bugsFixed += 1
+            if level.situation == .zombieProcesses, bug.kind == .beetle, !bug.isZombie, Int.random(in: 0..<10) < 6 {
+                raiseZombie(at: position)
+            }
             explode(at: position, color: bug.tint, scale: 1)
             splat(at: position, color: bug.tint)
             shake(isHeavy ? 3 : 1.2)
