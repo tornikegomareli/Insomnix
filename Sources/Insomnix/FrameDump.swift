@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 ///
 ///   Insomnix --dump-frames DIR SEED...      one contact sheet per seed
 ///   Insomnix --record DIR SEED SECONDS      PNG frames of one level
+///       [--size 960x540] [--fps 20]         at another size or frame rate
 ///   Insomnix --export-sprites DIR           one PNG per hero
 enum FrameDump {
     private static let width = 1280
@@ -16,7 +17,7 @@ enum FrameDump {
     static func run(to directory: String, seeds: [UInt64]) {
         for seed in seeds {
             var frames: [CGImage] = []
-            let scene = render(seed: seed, seconds: 24) { step, frame in
+            let scene = render(seed: seed, seconds: 24, width: width, height: height) { step, frame in
                 if step % 120 == 90 { frames.append(frame()) }
             }
             let tile = CGSize(width: width / 2, height: height / 2)
@@ -32,11 +33,17 @@ enum FrameDump {
         }
     }
 
-    /// Writes one level as PNG frames, thirty per second, for a video.
-    static func record(to directory: String, seed: UInt64, seconds: Int) {
+    /// Writes one level as PNG frames for a video. The game steps sixty times a
+    /// second, so `fps` must divide 60.
+    ///
+    /// A render at the final size keeps every art pixel sharp. A downscaled
+    /// render blurs the pixel edges.
+    static func record(to directory: String, seed: UInt64, seconds: Int, size: (width: Int, height: Int)? = nil, fps: Int = 30) {
+        precondition(fps > 0 && 60 % fps == 0, "--fps must divide 60")
+        let size = size ?? (width, height)
         var count = 0
-        _ = render(seed: seed, seconds: seconds) { step, frame in
-            guard step % 2 == 0 else { return }
+        _ = render(seed: seed, seconds: seconds, width: size.width, height: size.height) { step, frame in
+            guard step % (60 / fps) == 0 else { return }
             count += 1
             write(frame(), to: String(format: "%@/frame-%05d.png", directory, count))
         }
@@ -51,7 +58,7 @@ enum FrameDump {
     }
 
     /// Steps one level sixty times a second. `visit` gets each step and a closure that draws its frame.
-    private static func render(seed: UInt64, seconds: Int, visit: (_ step: Int, _ frame: () -> CGImage) -> Void) -> NightShiftScene {
+    private static func render(seed: UInt64, seconds: Int, width: Int, height: Int, visit: (_ step: Int, _ frame: () -> CGImage) -> Void) -> NightShiftScene {
         let device = MTLCreateSystemDefaultDevice()!
         let queue = device.makeCommandQueue()!
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
@@ -95,6 +102,8 @@ enum FrameDump {
     }
 
     private static func image(from texture: MTLTexture) -> CGImage {
+        let width = texture.width
+        let height = texture.height
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
         texture.getBytes(&bytes, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
         let context = CGContext(
