@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let statusLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let awakeItem = NSMenuItem(title: "Keep Mac Awake", action: #selector(toggleAwake), keyEquivalent: "")
     private let displayItem = NSMenuItem(title: "Keep Display On", action: #selector(toggleDisplay), keyEquivalent: "")
+    private let agentsItem = NSMenuItem(title: "Agents on the Lock Screen", action: #selector(toggleAgents), keyEquivalent: "")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Settings.registerDefaults()
@@ -30,6 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(displayItem)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Lock Screen", action: #selector(lockScreen), keyEquivalent: "").target = self
+        agentsItem.target = self
+        menu.addItem(agentsItem)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Insomnix", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
@@ -74,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         awakeItem.state = Settings.keepsAwake ? .on : .off
         displayItem.state = Settings.keepsAwake && Settings.keepsDisplayOn ? .on : .off
         displayItem.isEnabled = Settings.keepsAwake
+        agentsItem.state = Settings.showsAgents ? .on : .off
     }
 
     @objc private func toggleAwake() {
@@ -84,6 +88,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleDisplay() {
         Settings.keepsDisplayOn.toggle()
         applySleepSettings()
+    }
+
+    @objc private func toggleAgents() {
+        Settings.showsAgents.toggle()
     }
 
     @objc private func lockScreen() {

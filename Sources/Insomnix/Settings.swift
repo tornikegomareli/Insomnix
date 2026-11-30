@@ -13,7 +13,13 @@ enum Settings {
         set { UserDefaults.standard.set(newValue, forKey: "keepsDisplayOn") }
     }
 
+    /// The pixel game behind the lock screen.
+    static var showsAgents: Bool {
+        get { UserDefaults.standard.bool(forKey: "showsAgents") }
+        set { UserDefaults.standard.set(newValue, forKey: "showsAgents") }
+    }
+
     static func registerDefaults() {
-        UserDefaults.standard.register(defaults: ["keepsAwake": true, "keepsDisplayOn": true])
+        UserDefaults.standard.register(defaults: ["keepsAwake": true, "keepsDisplayOn": true, "showsAgents": true])
     }
 }

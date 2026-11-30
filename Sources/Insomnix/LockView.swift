@@ -59,7 +59,7 @@ struct LockView: View {
                         .padding(.top, proxy.size.height * 0.085)
                         .frame(maxHeight: .infinity, alignment: .top)
                 }
-                if !reduceMotion {
+                if Settings.showsAgents, !reduceMotion {
                     SpriteView(
                         scene: nightShift,
                         preferredFramesPerSecond: framesPerSecond,
